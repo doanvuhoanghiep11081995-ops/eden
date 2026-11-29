@@ -44,7 +44,8 @@ button.tourMain.on{color:#fff}
   var nut=document.getElementById('ve'),lop=null;nut.href='city/';
   function tao(){if(lop)return;lop=document.createElement('div');lop.id='tpLop';
     lop.innerHTML='<iframe src="city/" title="Thành phố lục giác" loading="eager"></iframe><button id="veToa" type="button">← Eden Building</button>';
-    document.body.appendChild(lop);lop.querySelector('#veToa').onclick=dong;}
+    document.body.appendChild(lop);lop.querySelector('#veToa').onclick=dong;
+    lop.querySelector('iframe').addEventListener('load',function(){if(lop.classList.contains('mo'))gui('hien');});}
   function gui(m){try{lop.querySelector('iframe').contentWindow.postMessage(m,'*');}catch(e){}}
   function mo(){tao();lop.classList.add('mo');gui('hien');}
   function dong(){if(lop){lop.classList.remove('mo');gui('an');}}
@@ -444,9 +445,27 @@ apDem(0);
 nutDem.onclick=()=>{if(!kinhM)kinhM=Object.values(mats).filter(m=>[C.glass,GL].includes(m.color.getHex()));
  dem=!dem;nutDem.textContent=dem?'☀️ Ban ngày':'🌙 Ban đêm';nutDem.setAttribute('aria-pressed',dem);nutDem.classList.toggle('on',dem);document.body.classList.toggle('dem',dem);};
 function buocDem(){if(!kinhM)return;const d=dem?1:0;if(kDem===d)return;kDem+=(d-kDem)*.08;if(Math.abs(d-kDem)<.005)kDem=d;apDem(kDem);}
+/* ---------- Gộp khối: các khối đứng yên cùng nhóm gộp thành một, vẽ một lần thay vì hàng nghìn lần ----------
+   Gộp theo từng nhóm cha nên ẩn hiện tầng, vỏ, bên trong căn và người đi lại vẫn như cũ.
+   Khối đục: gộp chung, màu lưu theo đỉnh. Kính, khối trong suốt: gộp theo đúng vật liệu (giữ độ trong và đèn ban đêm). */
+(function gopKhoi(){const vcL=new THREE.MeshLambertMaterial({vertexColors:true}),vcB=new THREE.MeshBasicMaterial({vertexColors:true});
+ const nhom=[];scene.traverse(o=>{if(o.isGroup||o.isScene)nhom.push(o);});let truoc=0,sau=0;
+ nhom.forEach(g=>{const xo=new Map();
+  g.children.forEach(o=>{if(!o.isMesh||o.children.length||!o.visible)return;const m=o.material;
+   if(Array.isArray(m)||m.map||!(m.isMeshLambertMaterial||m.isMeshBasicMaterial))return;
+   const k=m.transparent?m.uuid:m.type;if(!xo.has(k))xo.set(k,[]);xo.get(k).push(o);});
+  xo.forEach(ds=>{if(ds.length<2)return;const P=[],N=[],Cl=[];let bong=false;
+   ds.forEach(o=>{o.updateMatrix();const h=o.geometry.index?o.geometry.toNonIndexed():o.geometry.clone();h.applyMatrix4(o.matrix);
+    const a=h.attributes.position.array,n=h.attributes.normal.array,c=o.material.color;
+    for(let i=0;i<a.length;i+=3){P.push(a[i],a[i+1],a[i+2]);N.push(n[i],n[i+1],n[i+2]);Cl.push(c.r,c.g,c.b);}
+    h.dispose();o.geometry.dispose();bong=bong||o.castShadow;g.remove(o);});
+   const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(P,3));geo.setAttribute('normal',new THREE.Float32BufferAttribute(N,3));
+   const m0=ds[0].material;let m=m0;if(!m0.transparent){geo.setAttribute('color',new THREE.Float32BufferAttribute(Cl,3));m=m0.isMeshBasicMaterial?vcB:vcL;}
+   const mm=new THREE.Mesh(geo,m);mm.castShadow=bong;mm.receiveShadow=true;g.add(mm);truoc+=ds.length;sau++;});});
+ window.__gom=[truoc,sau];})();
 addEventListener('resize',()=>{cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();if(!touring)placeCam();renderer.setSize(innerWidth,innerHeight);});
 let last=performance.now();
-(function loop(now){requestAnimationFrame(loop);now=now||performance.now();const dt=Math.min((now-last)/1000,0.1);last=now;if(document.hidden)return;stepWalkers(dt);buocDem();if(ctl.enabled)ctl.update();syncView();renderer.render(scene,cam);})();
+(function loop(now){requestAnimationFrame(loop);now=now||performance.now();if(now-last<14)return;/* tối đa ~60 khung hình/giây, máy 120Hz đỡ tốn pin */const dt=Math.min((now-last)/1000,0.1);last=now;if(document.hidden||(document.getElementById('tpLop')||{classList:{contains:()=>false}}).classList.contains('mo'))return;stepWalkers(dt);buocDem();if(ctl.enabled)ctl.update();syncView();renderer.render(scene,cam);})();
 })();
 </script>
 <script data-top="92">

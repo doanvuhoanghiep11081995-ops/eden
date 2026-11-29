@@ -86,7 +86,8 @@ var GOC={"kd": [-6.4, 3.4], "sx": [6.4, 3.4], "vh": [0, -5.3], "ht": [0, -17.6],
 function ganNhat(x,z){var m=null,d=1e9;for(var k in GOC){var e=Math.hypot(GOC[k][0]-x,GOC[k][1]-z);if(e<d){d=e;m=k;}}return m;}
 function mat(c){return new T.MeshLambertMaterial({color:c});}
 function box(w,h,d,c,x,y,z,p){var m=new T.Mesh(new T.BoxGeometry(w,h,d),mat(c));m.position.set(x,y,z);(p||scene).add(m);return m;}
-function cyl(r,h,c,x,y,z,p){var m=new T.Mesh(new T.CylinderGeometry(r,r,h,24),mat(c));m.position.set(x,y,z);(p||scene).add(m);return m;}
+/* số mặt theo cỡ: hình nhỏ không cần mịn, đỡ hàng trăm nghìn tam giác */
+function cyl(r,h,c,x,y,z,p){var m=new T.Mesh(new T.CylinderGeometry(r,r,h,r<.35?8:r<1.5?12:20),mat(c));m.position.set(x,y,z);(p||scene).add(m);return m;}
 /* vịnh: x cục bộ -50..68, từ 316 tính từ tâm ra tới biển */
 var VINH=[[-40,40,327],[-50,68,316]];/* [dân cư, sản xuất] */
 function trongVinh(x,z){return [0,1,2,3,4,5].some(function(i){var V=VINH[i%2],a=Math.atan2(DINH[i][0],DINH[i][1]),d=x*Math.sin(a)+z*Math.cos(a),t=x*Math.cos(a)-z*Math.sin(a);return d>V[2]&&t>V[0]&&t<V[1];});}
@@ -107,7 +108,7 @@ function person(g,c,x,z,face){
   var p=new T.Group(); p.position.set(x,.2,z); p.rotation.y=face||0; g.add(p);
   box(.14,.4,.16,0x34424e,-.12,.2,0,p); box(.14,.4,.16,0x34424e,.12,.2,0,p);
   box(.46,.55,.28,c,0,.68,0,p);
-  var head=new T.Mesh(new T.SphereGeometry(.2,16,12),mat(0xf0c39b)); head.position.y=1.16; p.add(head);
+  var head=new T.Mesh(new T.SphereGeometry(.2,8,6),mat(0xf0c39b)); head.position.y=1.16; p.add(head);
   var arms=[-1,1].map(function(s){var a=new T.Group();a.position.set(s*.3,.9,0);p.add(a);box(.12,.45,.12,c,0,-.2,0,a);return a;});
   people.push({g:p,arms:arms,t:Math.random()*6,x:x,walk:0});
   return people[people.length-1];
@@ -762,6 +763,16 @@ S('qp');
 
 S();
 /* ===== Đường giao thông và tuyến điện, nước, mạng ===== */
+/* xe chạy trên đường: vẽ nhân bản, cả trăm xe chỉ hai lần vẽ (thân xe, kính xe) */
+var XE_I=null,_m4=new THREE.Matrix4(),_q=new THREE.Quaternion(),_p=new THREE.Vector3(),_s=new THREE.Vector3(),_Y=new THREE.Vector3(0,1,0);
+function taoXeI(){if(XE_I||!xeChay.length)return;var T=THREE,n=xeChay.length,hop=new T.BoxGeometry(1,1,1),c=new T.Color();
+  var than=new T.InstancedMesh(hop,new T.MeshLambertMaterial({color:0xffffff}),n),kinh=new T.InstancedMesh(hop,new T.MeshLambertMaterial({color:0x9cc7e0}),n);
+  xeChay.forEach(function(x,i){than.setColorAt(i,c.set(x.mau));});than.instanceColor.needsUpdate=true;
+  XE_I=[than,kinh];XE_I.forEach(function(m){m.frustumCulled=false;m.instanceMatrix.setUsage(T.DynamicDrawUsage);_add(m);});capNhatXe();}
+function capNhatXe(){if(!XE_I)return;xeChay.forEach(function(x,i){_q.setFromAxisAngle(_Y,x.g.rotation.y);
+  _p.set(x.g.position.x,x.yt,x.g.position.z);_s.set(x.st[0],x.st[1],x.st[2]);XE_I[0].setMatrixAt(i,_m4.compose(_p,_q,_s));
+  _p.y=x.yk;_s.set(x.sk[0],x.sk[1],x.sk[2]);XE_I[1].setMatrixAt(i,_m4.compose(_p,_q,_s));});
+  XE_I[0].instanceMatrix.needsUpdate=XE_I[1].instanceMatrix.needsUpdate=true;}
 var xeChay=[],tauHoa=[],dsIss=null,ketNoi=false,tDat=0;/* tDat: đồng hồ mặt đất, dừng lại ở chế độ vũ trụ */
 function thuc(f){f.thuc=1;return f;}/* hoạt cảnh trên không gian: luôn chạy theo giờ thật */
 /* ketNoi: bật đường tín hiệu vệ tinh, ISS ở chế độ vũ trụ */
@@ -769,10 +780,9 @@ function thuc(f){f.thuc=1;return f;}/* hoạt cảnh trên không gian: luôn ch
   var V=new T.Vector3(0,1,0);
   function dai(a,b,rong,mau,y,cao){var dx=b[0]-a[0],dz=b[1]-a[1],L=Math.hypot(dx,dz);var m=box(rong,cao,L,mau,(a[0]+b[0])/2,y,(a[1]+b[1])/2);m.rotation.y=Math.atan2(dx,dz);return m;}
   function xe(a,b,n,buyt){
-    for(var k=0;k<n;k++){var g=new T.Group();scene.add(g);g.rotation.y=Math.atan2(b[0]-a[0],b[1]-a[1]);
+    for(var k=0;k<n;k++){var g=new T.Object3D();g.rotation.y=Math.atan2(b[0]-a[0],b[1]-a[1]);
       var bus=buyt&&k===0,L=Math.hypot(b[0]-a[0],b[1]-a[1]),px=(b[1]-a[1])/L*.7,pz=-(b[0]-a[0])/L*.7;
-      box(bus?1:.8,bus?.9:.5,bus?3:1.5,bus?0xf2a21a:[0xd9534f,0xffffff,0x2e6fb0,0x3f9e5a][k%4],0,bus?.7:.45,0,g);box(bus?1.04:.7,.3,bus?2.4:.7,0x9cc7e0,0,bus?.9:.85,0,g);
-      xeChay.push({g:g,a:new T.Vector3(a[0]+px,0,a[1]+pz),b:new T.Vector3(b[0]+px,0,b[1]+pz),o:k/n,v:6/L});}
+      xeChay.push({mau:bus?0xf2a21a:[0xd9534f,0xffffff,0x2e6fb0,0x3f9e5a][k%4],st:bus?[1,.9,3]:[.8,.5,1.5],yt:bus?.7:.45,sk:bus?[1.04,.3,2.4]:[.7,.3,.7],yk:bus?.9:.85,g:g,a:new T.Vector3(a[0]+px,0,a[1]+pz),b:new T.Vector3(b[0]+px,0,b[1]+pz),o:k/n,v:6/L});}
   }
   function duong(a,b,n,buyt){dai(a,b,3,0x6f747c,-.16,.12);dai(a,b,.12,0xffffff,-.09,.04);if(n){xe(a,b,n,buyt);xe(b,a,n,buyt);}}
   /* nền các khu */
@@ -1207,7 +1217,7 @@ S();
     /* chế độ vũ trụ: tạm ẩn đám mây, xe, tàu hỏa, tàu biển */
     if(window.__may)window.__may.visible=!vt;
     dongDat.forEach(function(o){o.visible=!vt;});people.forEach(function(p){p.g.visible=!vt;});(song||[]).forEach(function(w){w.m.visible=!vt;});belt.forEach(function(m){m.visible=!vt;});
-    xeChay.forEach(function(x){x.g.visible=!vt;});tauHoa.forEach(function(g){g.visible=!vt;});(tauBien||[]).forEach(function(b){b.g.visible=!vt;});
+    if(XE_I)XE_I.forEach(function(m){m.visible=!vt;});tauHoa.forEach(function(g){g.visible=!vt;});(tauBien||[]).forEach(function(b){b.g.visible=!vt;});
     /* ngoài chế độ vũ trụ: tạm ẩn ISS và vệ tinh */
     if(!dsIss&&window.__iss&&BAN_SAO.length){dsIss=[window.__iss];BAN_SAO.forEach(function(b){var x=b.o.getObjectByName('iss');if(x)dsIss.push(x);});}
     (dsIss||(window.__iss?[window.__iss]:[])).forEach(function(o){o.visible=vt;});(veTinh||[]).forEach(function(v){v.g.visible=vt;});});
@@ -2214,7 +2224,14 @@ function resize(){var w=innerWidth,h=innerHeight;ren.setSize(w,h);asp=w/h;cam.as
 addEventListener('resize',resize);
 var asp=1;pick(TOAN);
 var still=matchMedia('(prefers-reduced-motion: reduce)').matches,v3=new T.Vector3();
+/* trên tên miền riêng, trang này nằm trong khung ẩn của trang tòa nhà: tạm dừng vẽ khi bị ẩn */
+var TAM_DUNG=window.parent!==window&&!/claude/.test(location.hostname);
+addEventListener('message',function(e){if(e.data==='an')TAM_DUNG=true;else if(e.data==='hien')TAM_DUNG=false;});
+addEventListener('pointerdown',function(){TAM_DUNG=false;},true);
+var msVe=0;
 function frame(ms){
+  if(ms-msVe<14){requestAnimationFrame(frame);return;}msVe=ms;/* tối đa ~60 khung hình/giây */
+  if(TAM_DUNG||document.hidden){msTruoc=ms;requestAnimationFrame(frame);return;}
   var t=still?0:ms/1000;
   var laHQ=view.f!==undefined;
   /* chuyển góc nhìn theo thời gian thật (máy chậm hay nhanh đều trôi như nhau); đang chụm tay thì bám sát hơn */
@@ -2253,9 +2270,18 @@ function frame(ms){
   noiVT.forEach(function(n){var q=n.l.geometry.attributes.position;if(n.f){var e=n.f();q.setXYZ(0,e[0].x,e[0].y,e[0].z);q.setXYZ(1,e[1].x,e[1].y,e[1].z);q.needsUpdate=true;n.d.position.copy(e[0]).lerp(e[1],(t*.35+n.i*.2)%1);return;}var p=veTinh[n.i].g.position.clone();if(!n.w)SITES.tram.worldToLocal(p);q=n.l.geometry.attributes.position;q.setXYZ(1,p.x,p.y,p.z);q.needsUpdate=true;n.d.position.copy(n.a).lerp(p,1-((t*.35+n.i*.2)%1));});
   hoatCanh.forEach(function(f){f(f.thuc?t:tg);});
   tiaDien.forEach(function(m,i){m.visible=still||Math.sin(t*4+i*2.1)>-.3;});
-  xeChay.forEach(function(x){var u=(tg*x.v+x.o)%1;x.g.position.lerpVectors(x.a,x.b,u);});
+  xeChay.forEach(function(x){var u=(tg*x.v+x.o)%1;x.g.position.lerpVectors(x.a,x.b,u);});capNhatXe();
   ren.render(scene,cam);requestAnimationFrame(frame);
 }
+/* ===== Bớt khối chuyển động trước khi gộp =====
+   Tay người để yên tư thế tự nhiên (người vẫn đi lại), nên cả người gộp thành một khối thay vì ba.
+   Đèn màn hình dùng chung ba vật liệu nháy lệch nhịp, nên gộp được thay vì mỗi đèn một lần vẽ. */
+(function(){
+  people.forEach(function(p){p.arms.forEach(function(a){a.rotation.x=-.35;});p.arms=[new T.Object3D(),new T.Object3D()];});
+  var SCR=[0x55d6a1,0x55d6a2,0x55d6a3].map(function(c){return new T.MeshLambertMaterial({color:c,transparent:true,opacity:1});});
+  screens.forEach(function(s,i){s.material=SCR[i%3];});
+  screens=SCR.map(function(m){return {material:m};});
+})();
 /* ===== Gộp khối tĩnh cùng nhóm, cùng màu thành một khối cho máy chạy nhẹ ===== */
 (function(){
   var dong=new Set();
@@ -2363,6 +2389,7 @@ function frame(ms){
       _add(moi);phanCu.push(moi);truoc2+=l.length;sau2++;});
     window.__gom2=[truoc2,sau2];
   })();
+  taoXeI();
   /* ===== Máy bay: đậu, lăn ra đường băng, cất cánh, bay sang sân bay bên cạnh, hạ cánh ===== */
   (function(){
     function hkW(i,x,z){var q=XOAY('hk',8.5+x+OFF.hk[0],66+z+OFF.hk[1]);return i===1?q:doiDinh(1,i,q[0],q[1]);}
